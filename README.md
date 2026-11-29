@@ -1,5 +1,7 @@
 # CloudGuard — serverless AWS misconfiguration scanner
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Fhionnghaile/cloudguard/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Fhionnghaile/cloudguard)
+
 <!-- at-a-glance -->
 > **Catches an insecure cloud resource the moment it appears.**  
 > **Result:** 6 tests against moto (mocked AWS) — the whole scanner proven end-to-end with no account or bill.  
