@@ -55,3 +55,48 @@ def test_rds_public():
                            MasterUsername="a", MasterUserPassword="password123", AllocatedStorage=20)
     findings = RdsPublic().run(boto3.Session())
     assert any("pub" in f.resource for f in findings)
+
+
+class _FakeS3:
+    """Stub S3 for the policy-status paths (no AWS, no moto)."""
+    def __init__(self, policy, status):
+        self.policy, self.status = policy, status
+    def list_buckets(self): return {"Buckets": [{"Name": "cond-bucket"}]}
+    def get_public_access_block(self, Bucket): raise Exception("NoSuchPublicAccessBlockConfiguration")
+    def get_bucket_acl(self, Bucket): return {"Grants": []}
+    def get_bucket_policy(self, Bucket): return {"Policy": json.dumps(self.policy)}
+    def get_bucket_policy_status(self, Bucket):
+        if self.status is None: raise Exception("AccessDenied")
+        return {"PolicyStatus": {"IsPublic": self.status}}
+
+class _FakeSession:
+    def __init__(self, s3): self.s3 = s3
+    def client(self, name, **kw):
+        if name == "s3": return self.s3
+        class _Sts:
+            def get_caller_identity(self): return {"Account": "111122223333"}
+        return _Sts()
+
+_COND = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject",
+         "Resource": "arn:aws:s3:::cond-bucket/*", "Condition": {"StringEquals": {"aws:PrincipalAccount": "111122223333"}}}]}
+
+def test_condition_restricted_policy_is_not_critical():
+    # Real-AWS finding, 30 Nov 2026: S3 rated this policy not public (IsPublic False); it must not raise s3-public.
+    from cloudguard.checks import S3WildcardPolicy
+    sess = _FakeSession(_FakeS3(_COND, False))
+    assert S3Public().run(sess) == []
+    w = S3WildcardPolicy().run(sess)
+    assert [f.resource for f in w] == ["arn:aws:s3:::cond-bucket"] and w[0].severity == "medium"
+
+def test_s3_status_unavailable_falls_back_on_conditions():
+    from cloudguard.checks import S3WildcardPolicy
+    sess = _FakeSession(_FakeS3(_COND, None))
+    assert S3Public().run(sess) == [] and len(S3WildcardPolicy().run(sess)) == 1
+    unconditioned = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": "*", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::cond-bucket/*"}]}
+    sess2 = _FakeSession(_FakeS3(unconditioned, None))
+    assert len(S3Public().run(sess2)) == 1 and S3WildcardPolicy().run(sess2) == []
+
+def test_s3_says_public_is_critical_even_with_a_condition():
+    from cloudguard.checks import S3WildcardPolicy
+    sess = _FakeSession(_FakeS3(_COND, True))
+    assert len(S3Public().run(sess)) == 1 and S3WildcardPolicy().run(sess) == []

@@ -4,7 +4,7 @@
 
 <!-- at-a-glance -->
 > **Catches an insecure cloud resource the moment it appears.**  
-> **Result:** 6 tests against moto (mocked AWS) — the whole scanner proven end-to-end with no account or bill — and on real AWS (30 Nov 2026) a risky bucket was recorded 58 s after it appeared, on a 1-minute schedule.  
+> **Result:** 9 tests (6 against moto, mocked AWS; 3 on S3's public-or-not verdict) — the whole scanner proven end-to-end with no account or bill — and on real AWS (30 Nov 2026) a risky bucket was recorded 58 s after it appeared, on a 1-minute schedule.  
 > **Reproduce:** `pytest -q`  
 > ![CI](https://github.com/fhionnghaile/cloudguard/actions/workflows/ci.yml/badge.svg) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Fhionnghaile/cloudguard/badge)](https://scorecard.dev/viewer/?uri=github.com/Fhionnghaile/cloudguard)
 >
@@ -28,7 +28,8 @@ EventBridge (1h) → Scanner Lambda → [read-only AWS APIs]
 ## The checks
 | id | severity | detects |
 |---|---|---|
-| `s3-public` | critical | bucket public via ACL or policy / BPA off |
+| `s3-public` | critical | bucket actually public: a public ACL grant, or a policy S3 itself rates public |
+| `s3-wildcard-policy` | medium | Block Public Access off and a `Principal:*` policy that conditions keep non-public (one edit from public) |
 | `sg-open-admin` | high | SG allows `0.0.0.0/0` to 22 / 3389 / 3306 / 5432 |
 | `iam-wildcard` | high | customer policy with `Action:"*"` **and** `Resource:"*"` |
 | `ebs-unencrypted` | medium | EBS volume not encrypted |
@@ -54,7 +55,7 @@ Reconcile preserves `first_seen`, refreshes `last_seen`, and resolves findings t
 ## Test it (no AWS account needed)
 The whole scanner is tested against **moto** (mocked AWS):
 ```bash
-pip install -e ".[dev]" && PYTHONPATH=src pytest -q   # 6 passed
+pip install -e ".[dev]" && PYTHONPATH=src pytest -q   # 9 passed
 ```
 Seeds real misconfigs in a mock account and asserts each check fires (and clean resources don't).
 
@@ -77,11 +78,12 @@ Run from AWS CloudShell in a dedicated sandbox account (an AWS Organization memb
 What the timing does and doesn't show: 58 s is set by the 1-minute test schedule. With the default
 hourly schedule, expect detection within about an hour.
 
-Found by this run (open): the test bucket's policy was restricted to the sandbox account by an
-`aws:PrincipalAccount` condition, so S3 itself rated it **not public** (`IsPublic: False`), and CloudGuard
-still flagged it. The `s3-public` check ignores policy conditions, so it can raise false alarms on
-condition-restricted policies. Planned fix: use S3's own `GetBucketPolicyStatus` verdict alongside the
-policy scan.
+Found by this run, and fixed (1 Dec 2026): the test bucket's policy was restricted to the sandbox account by an
+`aws:PrincipalAccount` condition, so S3 itself rated it **not public** (`IsPublic: False`), yet the old `s3-public`
+check flagged it as critical because it ignored policy conditions. `s3-public` now takes S3's own
+`GetBucketPolicyStatus` verdict (falling back to "public unless every wildcard grant is conditioned" if that call is
+unavailable), and a new medium-severity check, `s3-wildcard-policy`, reports the restricted-but-risky case instead.
+Three new tests cover the three paths.
 
 ## License
 MIT.
@@ -94,6 +96,6 @@ MIT.
 
 ## Scope & limits
 
-- Six checks as a reference set; a production deployment grows the catalogue.
+- Seven checks as a reference set; a production deployment grows the catalogue.
 - AWS-specific — the pattern ports but the checks don't.
 

@@ -23,15 +23,15 @@ PYTHONPATH=src pytest -q
 ```
 
 ## 5. What you will see
-6 tests pass against mocked AWS (moto).
+9 tests pass: 6 against mocked AWS (moto), 3 on S3's own public-or-not verdict.
 
-On real AWS (30 Nov 2026, sandbox account, us-east-2): deploy 9 resources in 37 s; scanner HTTP 200; on a 1-minute test schedule a risky bucket was recorded in 58 s and resolved 58 s after the fix; everything destroyed. Details and one open false-alarm finding: README, "Real-AWS test run".
+On real AWS (30 Nov 2026, sandbox account, us-east-2): deploy 9 resources in 37 s; scanner HTTP 200; on a 1-minute test schedule a risky bucket was recorded in 58 s and resolved 58 s after the fix; everything destroyed. Details, and one false-alarm finding since fixed (1 Dec): README, "Real-AWS test run".
 
 ## 6. 30-second talking point
 > The gap between "someone opened a bucket" and "we knew" is where breaches live. CloudGuard closes it with a read-only scanner, a DynamoDB design built around the actual queries, and reconciliation, so fixed issues close rather than nag.
 
 ## 7. Scope and limits
-- Six checks as a reference set. A production deployment grows the catalogue.
+- Seven checks as a reference set. A production deployment grows the catalogue.
 - AWS-specific. The pattern ports; the checks do not.
 - Deploy only into a sandbox account seeded with deliberate misconfigurations.
 
