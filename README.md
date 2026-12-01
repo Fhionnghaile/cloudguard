@@ -4,7 +4,7 @@
 
 <!-- at-a-glance -->
 > **Catches an insecure cloud resource the moment it appears.**  
-> **Result:** 6 tests against moto (mocked AWS) — the whole scanner proven end-to-end with no account or bill.  
+> **Result:** 6 tests against moto (mocked AWS) — the whole scanner proven end-to-end with no account or bill — and on real AWS (30 Nov 2026) a risky bucket was recorded 58 s after it appeared, on a 1-minute schedule.  
 > **Reproduce:** `pytest -q`  
 > ![CI](https://github.com/fhionnghaile/cloudguard/actions/workflows/ci.yml/badge.svg) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Fhionnghaile/cloudguard/badge)](https://scorecard.dev/viewer/?uri=github.com/Fhionnghaile/cloudguard)
 >
@@ -64,6 +64,24 @@ cd terraform && terraform init && terraform apply
 ```
 Least-privilege IAM: `SecurityAudit` (read) + write to **only** the findings table. Deploy into a
 **sandbox account seeded with deliberate misconfigs** — never real data, especially for screenshots.
+
+## Real-AWS test run (30 Nov 2026)
+Run from AWS CloudShell in a dedicated sandbox account (an AWS Organization member account with guardrail SCPs, a budget alarm and no long-lived credentials), region us-east-2. Every resource was destroyed afterwards and a leftovers check came back empty.
+
+| Test | Result |
+|---|---|
+| Deploy | `terraform apply`: 9 resources in 37 s (DynamoDB with PITR + SSE, Lambda python3.12, EventBridge schedule, IAM `SecurityAudit` role, log group) |
+| Smoke scan | Scanner invoked once: HTTP 200, no function error, one finding recorded in the table; `terraform destroy`: 9 destroyed |
+| Detection timing | With the schedule set to `rate(1 minute)` (test copy only), a bucket made risky (bucket Block Public Access off + an `Allow` to `Principal:*`) was **recorded 58 s** after the change, and **marked resolved 58 s** after the fix |
+
+What the timing does and doesn't show: 58 s is set by the 1-minute test schedule. With the default
+hourly schedule, expect detection within about an hour.
+
+Found by this run (open): the test bucket's policy was restricted to the sandbox account by an
+`aws:PrincipalAccount` condition, so S3 itself rated it **not public** (`IsPublic: False`), and CloudGuard
+still flagged it. The `s3-public` check ignores policy conditions, so it can raise false alarms on
+condition-restricted policies. Planned fix: use S3's own `GetBucketPolicyStatus` verdict alongside the
+policy scan.
 
 ## License
 MIT.
