@@ -83,7 +83,8 @@ Found by this run, and fixed (1 Dec 2026): the test bucket's policy was restrict
 check flagged it as critical because it ignored policy conditions. `s3-public` now takes S3's own
 `GetBucketPolicyStatus` verdict (falling back to "public unless every wildcard grant is conditioned" if that call is
 unavailable), and a new medium-severity check, `s3-wildcard-policy`, reports the restricted-but-risky case instead.
-Three new tests cover the three paths.
+Three new tests cover the three paths. Re-run on real AWS the same day: the same condition-restricted bucket was reported as medium
+`s3-wildcard-policy` in 52 s and resolved 58 s after the fix, and was **not** raised as critical `s3-public`.
 
 ## License
 MIT.
